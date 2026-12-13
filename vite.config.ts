@@ -9,6 +9,16 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // Puts the real site address into index.html. APP_URL wins; Netlify sets URL,
+      // Vercel sets VERCEL_PROJECT_PRODUCTION_URL.
+      {
+        name: 'site-url',
+        transformIndexHtml(html: string) {
+          const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+          const url = process.env.APP_URL || process.env.URL || (vercel ? `https://${vercel}` : '');
+          return html.replaceAll('__SITE_URL__', /^https?:\/\//.test(url) ? url.replace(/\/+$/, '') : '');
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

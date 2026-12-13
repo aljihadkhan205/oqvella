@@ -49,18 +49,16 @@ export async function renderHtmlWithSeo(
   const [siteSettings] = await db.select().from(settings).limit(1);
 
   const siteName = siteSettings?.siteName || 'OQVELLA';
-  const heroImage =
-    siteSettings?.heroImageUrl || '/src/assets/images/hero_cream_study_1797165717013.webp';
 
   const cleanPath =
     rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath || '/';
 
   let status = 200;
-  let title = `${siteName} — Curated Study Instruments & Timeless Objects`;
+  let title = `${siteName} — Curated Desk, Reading & Study Finds`;
   let description =
-    'Discover curated writing instruments, brass desk lamps, leather folios, and timeless analog objects on OQVELLA.';
+    'Discover curated desk, reading and study objects: lamps, pens, leather journals and clocks. Browse the collection and shop through AliExpress.';
   let ogType = 'website';
-  let image = resolveAbsoluteUrl(baseUrl, heroImage);
+  let image = resolveAbsoluteUrl(baseUrl, '/og-image.jpg');
   let robotsMeta = 'index, follow';
   let jsonLd: Record<string, unknown> | null = null;
 

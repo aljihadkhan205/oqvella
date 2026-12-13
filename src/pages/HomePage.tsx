@@ -86,9 +86,9 @@ export function HomePage({ settings }: HomePageProps) {
   return (
     <div>
       <SeoHead
-        title={`${siteName} — Curated Study Instruments & Timeless Objects`}
-        description="Discover curated writing instruments, brass desk lamps, leather folios, and timeless analog objects on OQVELLA."
-        image={heroImage}
+        title={`${siteName} — Curated Desk, Reading & Study Finds`}
+        description="Discover curated desk, reading and study objects: lamps, pens, leather journals and clocks. Browse the collection and shop through AliExpress."
+        image="/og-image.jpg"
       />
 
       {/* Full-width warm, light Hero photo with centered cream card */}

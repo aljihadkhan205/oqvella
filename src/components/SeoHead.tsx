@@ -32,6 +32,13 @@ export function SeoHead({
     setMetaTag('property', 'og:description', description);
     setMetaTag('property', 'og:type', type === 'product' ? 'product' : 'website');
     setMetaTag('property', 'og:url', window.location.origin + window.location.pathname);
+    let canonical = document.querySelector('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute('href', window.location.origin + window.location.pathname);
     setMetaTag('name', 'twitter:title', title);
     setMetaTag('name', 'twitter:description', description);
 
