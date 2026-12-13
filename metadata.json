@@ -1,0 +1,6 @@
+{
+  "name": "OQVELLA",
+  "description": "Curated Dark Academia affiliate storefront for study instruments, brass lighting, leather goods, and timeless desk artifacts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

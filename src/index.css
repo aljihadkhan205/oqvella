@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #FBF7EF;
+  --primary-gold: #AE8220;
+  --primary-gold-hover: #966E18;
+  --text-dark: #2B2721;
+  --text-muted: #5C5549;
+  --border-gold: rgba(174, 130, 32, 0.22);
+}
+
+@layer base {
+  html,
+  body,
+  button,
+  input,
+  select,
+  textarea {
+    font-family: "Tinos", Georgia, "Times New Roman", serif;
+  }
+
+  html {
+    background-color: var(--bg-cream);
+    color: var(--text-dark);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes oqvella-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: oqvella-marquee 26s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
