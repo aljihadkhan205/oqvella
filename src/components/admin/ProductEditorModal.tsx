@@ -12,7 +12,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
-import { authFetch } from '../../lib/firebase.ts';
+import { adminFetch } from '../../lib/adminApi.ts';
 import type { ProductItem, ProductSpecification } from '../../types/store.ts';
 
 interface ProductEditorModalProps {
@@ -184,7 +184,7 @@ export function ProductEditorModal({
     setImportBanner(null);
 
     try {
-      const resp = await authFetch('/api/admin/aliexpress/fetch', {
+      const resp = await adminFetch('/api/admin/aliexpress/fetch', {
         method: 'POST',
         body: JSON.stringify({ url: importUrl.trim() }),
       });
@@ -328,7 +328,7 @@ export function ProductEditorModal({
       const endpoint = isEditing
         ? `/api/admin/products/${product!.id}`
         : '/api/admin/products';
-      const resp = await authFetch(endpoint, {
+      const resp = await adminFetch(endpoint, {
         method: isEditing ? 'PUT' : 'POST',
         body: JSON.stringify(payload),
       });

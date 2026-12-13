@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, HelpCircle } from 'lucide-react';
-import { authFetch } from '../../lib/firebase.ts';
+import { adminFetch } from '../../lib/adminApi.ts';
 import type { StoreSettings } from '../../types/store.ts';
 
 interface AdminSettingsTabProps {
@@ -29,7 +29,7 @@ export function AdminSettingsTab({ onUpdated }: AdminSettingsTabProps) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    authFetch('/api/admin/settings')
+    adminFetch('/api/admin/settings')
       .then((r) => r.json() as Promise<{ settings?: StoreSettings }>)
       .then((data) => {
         if (data.settings) setForm(data.settings);
@@ -44,7 +44,7 @@ export function AdminSettingsTab({ onUpdated }: AdminSettingsTabProps) {
     setSavedNotice('');
     setError('');
     try {
-      const resp = await authFetch('/api/admin/settings', {
+      const resp = await adminFetch('/api/admin/settings', {
         method: 'PUT',
         body: JSON.stringify(form),
       });
@@ -305,10 +305,14 @@ export function AdminSettingsTab({ onUpdated }: AdminSettingsTabProps) {
             তৈরি করে <strong>App Key</strong> ও <strong>App Secret</strong> সংগ্রহ করুন।
           </li>
           <li>
-            <strong>Secrets যোগ করুন:</strong> AI Studio-এর Settings → Secrets প্যানেলে{' '}
+            <strong>Secrets যোগ করুন:</strong> AI Studio Secrets বা Vercel / Netlify Environment Variables-এ{' '}
             <code className="text-[#AE8220]">ALIEXPRESS_APP_KEY</code>,{' '}
-            <code className="text-[#AE8220]">ALIEXPRESS_APP_SECRET</code> এবং{' '}
-            <code className="text-[#AE8220]">ALIEXPRESS_TRACKING_ID</code> সেট করুন।
+            <code className="text-[#AE8220]">ALIEXPRESS_APP_SECRET</code>,{' '}
+            <code className="text-[#AE8220]">ALIEXPRESS_TRACKING_ID</code>,{' '}
+            <code className="text-[#AE8220]">ADMIN_EMAILS</code>,{' '}
+            <code className="text-[#AE8220]">ADMIN_PASSWORD</code>,{' '}
+            <code className="text-[#AE8220]">SESSION_SECRET</code> এবং{' '}
+            <code className="text-[#AE8220]">CRON_SECRET</code> সেট করুন।
           </li>
           <li>
             <strong>Manual Mode:</strong> API কী না থাকলেও আপনি পণ্যের তথ্য ও আপনার অ্যাফিলিয়েট

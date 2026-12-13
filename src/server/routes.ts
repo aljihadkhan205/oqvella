@@ -22,7 +22,13 @@ import {
   settings,
   subscribers,
 } from '../db/schema.ts';
-import { requireAdmin, type AuthRequest } from '../middleware/auth.ts';
+import {
+  handleAdminLogin,
+  handleAdminLogout,
+  handleAdminSessionStatus,
+  requireAdmin,
+  type AuthRequest,
+} from '../middleware/auth.ts';
 import {
   AliExpressApiError,
   fetchAliExpressProductDetails,
@@ -386,7 +392,7 @@ apiRouter.post('/api/contact', async (req: Request, res: Response) => {
 
     res.json({
       ok: true,
-      message: 'Your inquiry has been received. Our editorial desk responds within 2 business days.',
+      message: 'Your inquiry has been received.',
     });
   } catch (error) {
     console.error('Failed to save contact message:', error);
@@ -491,10 +497,13 @@ export function handleRobots(_req: Request, res: Response): void {
 // PROTECTED ADMIN ENDPOINTS
 // ---------------------------------------------------------------------------
 
+apiRouter.get('/api/admin/session', handleAdminSessionStatus);
+apiRouter.post('/api/admin/login', handleAdminLogin);
+apiRouter.post('/api/admin/logout', handleAdminLogout);
+
 apiRouter.get('/api/admin/me', requireAdmin, async (req: AuthRequest, res: Response) => {
   res.json({
-    uid: req.user?.uid,
-    email: req.user?.email,
+    email: req.adminUser?.email ?? null,
     aliexpressConfigured: Boolean(
       process.env['ALIEXPRESS_APP_KEY']?.trim() && process.env['ALIEXPRESS_APP_SECRET']?.trim(),
     ),

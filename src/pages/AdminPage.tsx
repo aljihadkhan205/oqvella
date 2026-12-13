@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckSquare,
   Download,
+  Lock,
   LogOut,
   Mail,
   Pencil,
@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { auth, authFetch, logOut, signInWithGoogle } from '../lib/firebase.ts';
+import { adminFetch } from '../lib/adminApi.ts';
 import type {
   AdminMessageItem,
   AdminSubscriberItem,
@@ -69,9 +69,13 @@ interface AdminPageProps {
 }
 
 export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
-  const [adminStatus, setAdminStatus] = useState<'none' | 'verified' | 'forbidden'>('none');
+  const [needsInitialSetup, setNeedsInitialSetup] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
   const [authError, setAuthError] = useState('');
   const [apiFlags, setApiFlags] = useState({
     aliexpressConfigured: false,
@@ -98,16 +102,52 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
+  const checkSession = useCallback(async () => {
+    try {
+      const resp = await adminFetch('/api/admin/session');
+      if (!resp.ok) {
+        setAdminEmail(null);
+        return;
+      }
+      const data = (await resp.json()) as {
+        authenticated: boolean;
+        email: string | null;
+        needsInitialSetup: boolean;
+        defaultAdminEmail?: string;
+        aliexpressConfigured: boolean;
+        trackingIdConfigured: boolean;
+      };
+      setNeedsInitialSetup(Boolean(data.needsInitialSetup));
+      if (data.defaultAdminEmail && !loginEmail) {
+        setLoginEmail(data.defaultAdminEmail);
+      }
+      setApiFlags({
+        aliexpressConfigured: data.aliexpressConfigured,
+        trackingIdConfigured: data.trackingIdConfigured,
+      });
+      setAdminEmail(data.authenticated ? data.email : null);
+    } catch {
+      setAdminEmail(null);
+    } finally {
+      setAuthChecking(false);
+    }
+  }, [loginEmail]);
+
   const loadAdminData = useCallback(async () => {
     try {
       const [dashResp, prodResp, msgResp, subResp] = await Promise.all([
-        authFetch('/api/admin/dashboard'),
-        authFetch(
+        adminFetch('/api/admin/dashboard'),
+        adminFetch(
           `/api/admin/products?q=${encodeURIComponent(searchQ)}&status=${encodeURIComponent(statusFilter)}`,
         ),
-        authFetch('/api/admin/messages'),
-        authFetch('/api/admin/subscribers'),
+        adminFetch('/api/admin/messages'),
+        adminFetch('/api/admin/subscribers'),
       ]);
+
+      if (dashResp.status === 401) {
+        setAdminEmail(null);
+        return;
+      }
 
       if (dashResp.ok) setDashboard((await dashResp.json()) as DashboardData);
       if (prodResp.ok) {
@@ -128,51 +168,65 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
   }, [searchQ, statusFilter]);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (!user) {
-        setAdminStatus('none');
-        setAuthChecking(false);
-        return;
-      }
-
-      try {
-        const resp = await authFetch('/api/admin/me');
-        if (resp.status === 403 || resp.status === 401) {
-          setAdminStatus('forbidden');
-        } else if (resp.ok) {
-          const info = (await resp.json()) as {
-            aliexpressConfigured: boolean;
-            trackingIdConfigured: boolean;
-          };
-          setApiFlags({
-            aliexpressConfigured: info.aliexpressConfigured,
-            trackingIdConfigured: info.trackingIdConfigured,
-          });
-          setAdminStatus('verified');
-        }
-      } catch {
-        setAdminStatus('forbidden');
-      } finally {
-        setAuthChecking(false);
-      }
-    });
-    return () => unsub();
-  }, []);
+    checkSession();
+  }, [checkSession]);
 
   useEffect(() => {
-    if (adminStatus === 'verified') {
+    if (adminEmail) {
       loadAdminData();
     }
-  }, [adminStatus, loadAdminData]);
+  }, [adminEmail, loadAdminData]);
 
-  const handleSignIn = async () => {
+  const handleAuthSubmit = async (e: FormEvent) => {
+    e.preventDefault();
     setAuthError('');
+
+    if (needsInitialSetup && loginPassword !== confirmPassword) {
+      setAuthError('Passwords do not match.');
+      return;
+    }
+
+    setAuthSubmitting(true);
     try {
-      await signInWithGoogle();
+      const endpoint = needsInitialSetup ? '/api/admin/setup' : '/api/admin/login';
+      const resp = await adminFetch(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          password: loginPassword,
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        email?: string;
+        error?: string;
+      };
+      if (!resp.ok) {
+        setAuthError(data.error || 'Sign-in could not be completed.');
+        return;
+      }
+      setLoginPassword('');
+      setConfirmPassword('');
+      setNeedsInitialSetup(false);
+      await checkSession();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Sign-in could not be completed.');
+    } finally {
+      setAuthSubmitting(false);
     }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await adminFetch('/api/admin/logout', { method: 'POST' });
+    } catch {
+      // Clear local state regardless
+    }
+    setAdminEmail(null);
+    setDashboard(null);
+    setProductsList([]);
+    setMessagesList([]);
+    setSubscribersList([]);
   };
 
   const handleTriggerSync = async () => {
@@ -180,7 +234,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
     setSyncResult('');
     setActionError('');
     try {
-      const resp = await authFetch('/api/admin/sync-prices', { method: 'POST' });
+      const resp = await adminFetch('/api/admin/sync-prices', { method: 'POST' });
       const data = (await resp.json()) as {
         checked: number;
         updated: number;
@@ -213,7 +267,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
   ) => {
     setActionError('');
     try {
-      const resp = await authFetch(`/api/admin/products/${id}/toggle`, {
+      const resp = await adminFetch(`/api/admin/products/${id}/toggle`, {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
@@ -236,7 +290,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
       confirmLabel: 'Delete Product',
       onConfirm: async () => {
         setActionError('');
-        const resp = await authFetch(`/api/admin/products/${prod.id}`, { method: 'DELETE' });
+        const resp = await adminFetch(`/api/admin/products/${prod.id}`, { method: 'DELETE' });
         if (!resp.ok) {
           const data = (await resp.json().catch(() => ({}))) as { error?: string };
           throw new Error(data.error || 'Failed to delete product.');
@@ -257,7 +311,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
       confirmLabel: `Delete ${countToDelete} Products`,
       onConfirm: async () => {
         setActionError('');
-        const resp = await authFetch('/api/admin/products/bulk-delete', {
+        const resp = await adminFetch('/api/admin/products/bulk-delete', {
           method: 'POST',
           body: JSON.stringify({ ids: selectedIds }),
         });
@@ -282,7 +336,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
       onConfirm: async () => {
         setActionError('');
         setActionNotice('');
-        const resp = await authFetch('/api/admin/sample-products/remove', { method: 'POST' });
+        const resp = await adminFetch('/api/admin/sample-products/remove', { method: 'POST' });
         const data = (await resp.json().catch(() => ({}))) as {
           removedCount?: number;
           error?: string;
@@ -304,7 +358,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
       confirmLabel: 'Delete Message',
       onConfirm: async () => {
         setActionError('');
-        const resp = await authFetch(`/api/admin/messages/${msg.id}`, { method: 'DELETE' });
+        const resp = await adminFetch(`/api/admin/messages/${msg.id}`, { method: 'DELETE' });
         if (!resp.ok) {
           const data = (await resp.json().catch(() => ({}))) as { error?: string };
           throw new Error(data.error || 'Failed to delete message.');
@@ -321,7 +375,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
       confirmLabel: 'Remove Subscriber',
       onConfirm: async () => {
         setActionError('');
-        const resp = await authFetch(`/api/admin/subscribers/${sub.id}`, { method: 'DELETE' });
+        const resp = await adminFetch(`/api/admin/subscribers/${sub.id}`, { method: 'DELETE' });
         if (!resp.ok) {
           const data = (await resp.json().catch(() => ({}))) as { error?: string };
           throw new Error(data.error || 'Failed to remove subscriber.');
@@ -334,7 +388,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
   const handleExportSubscribersCsv = async () => {
     setActionError('');
     try {
-      const resp = await authFetch('/api/admin/subscribers/export.csv');
+      const resp = await adminFetch('/api/admin/subscribers/export.csv');
       if (!resp.ok) {
         const data = (await resp.json().catch(() => ({}))) as { error?: string };
         setActionError(data.error || 'Failed to export subscribers CSV.');
@@ -383,57 +437,100 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
     );
   }
 
-  if (!firebaseUser || adminStatus !== 'verified') {
+  if (!adminEmail) {
     return (
-      <div className="max-w-md mx-auto px-5 py-24">
+      <div className="max-w-md mx-auto px-5 py-20">
         <SeoHead
           title="Admin Sign In — OQVELLA"
           description="Protected OQVELLA administration portal."
         />
-        <div className="bg-white border border-[#AE8220]/25 rounded-[24px] p-8 shadow-sm space-y-6 text-center">
-          <div className="w-12 h-12 mx-auto rounded-[12px] bg-[#FBF7EF] border border-[#AE8220]/30 flex items-center justify-center text-[#AE8220]">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-          <div className="space-y-2">
+        <div className="bg-white border border-[#AE8220]/25 rounded-[24px] p-8 shadow-sm space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-12 h-12 mx-auto rounded-[12px] bg-[#FBF7EF] border border-[#AE8220]/30 flex items-center justify-center text-[#AE8220]">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#AE8220]">
               Protected Portal
             </p>
-            <h1 className="text-3xl font-bold text-[#AE8220]">OQVELLA Admin</h1>
+            <h1 className="text-3xl font-bold text-[#AE8220]">
+              {needsInitialSetup ? 'Claim Admin Access' : 'OQVELLA Admin'}
+            </h1>
             <p className="text-sm text-[#2B2721] leading-relaxed">
-              Administrator sign-in is restricted to authorized store owners. Public registration is
-              disabled.
+              {needsInitialSetup
+                ? 'Set your first administrator password below (minimum 8 characters), or configure ADMIN_PASSWORD in your environment Secrets.'
+                : 'Sign in with your authorized administrator email and password.'}
             </p>
           </div>
 
-          {adminStatus === 'forbidden' && firebaseUser && (
-            <div className="p-3.5 bg-[#FDF1ED] border border-red-300 rounded-[8px] text-xs text-[#9E3A24] space-y-2">
-              <p>
-                Signed in as <strong>{firebaseUser.email}</strong>, which is not authorized for
-                admin access.
-              </p>
-              <button
-                type="button"
-                onClick={() => logOut()}
-                className="underline font-bold text-[#AE8220]"
-              >
-                Sign out and switch account
-              </button>
+          <form onSubmit={handleAuthSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-[#2B2721] mb-1.5">
+                Administrator Email
+              </label>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full px-3.5 py-2.5 bg-[#FBF7EF] border border-[#AE8220]/25 rounded-[8px] text-sm text-[#2B2721] focus:outline-none focus:border-[#AE8220]"
+              />
             </div>
-          )}
 
-          {!firebaseUser && (
+            <div>
+              <label className="block text-xs font-bold text-[#2B2721] mb-1.5">
+                {needsInitialSetup ? 'Choose Admin Password' : 'Password'}
+              </label>
+              <div className="relative flex items-center">
+                <Lock className="w-4 h-4 text-[#AE8220] absolute left-3 pointer-events-none" />
+                <input
+                  type="password"
+                  required
+                  minLength={needsInitialSetup ? 8 : 1}
+                  autoComplete={needsInitialSetup ? 'new-password' : 'current-password'}
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-9 pr-3.5 py-2.5 bg-[#FBF7EF] border border-[#AE8220]/25 rounded-[8px] text-sm text-[#2B2721] focus:outline-none focus:border-[#AE8220]"
+                />
+              </div>
+            </div>
+
+            {needsInitialSetup && (
+              <div>
+                <label className="block text-xs font-bold text-[#2B2721] mb-1.5">
+                  Confirm Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3.5 py-2.5 bg-[#FBF7EF] border border-[#AE8220]/25 rounded-[8px] text-sm text-[#2B2721] focus:outline-none focus:border-[#AE8220]"
+                />
+              </div>
+            )}
+
+            {authError && <p className="text-xs text-red-700 font-bold">{authError}</p>}
+
             <button
-              type="button"
-              onClick={handleSignIn}
-              className="w-full py-3 px-5 bg-[#AE8220] text-[#FBF7EF] text-sm font-bold rounded-[8px] hover:bg-[#966E18] transition-colors"
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full py-3 px-5 bg-[#AE8220] text-[#FBF7EF] text-sm font-bold rounded-[8px] hover:bg-[#966E18] disabled:opacity-60 transition-colors"
             >
-              Sign in with Google Admin Account
+              {authSubmitting
+                ? 'Verifying...'
+                : needsInitialSetup
+                  ? 'Save Admin Password & Sign In'
+                  : 'Sign In'}
             </button>
-          )}
+          </form>
 
-          {authError && <p className="text-xs text-red-700 font-bold">{authError}</p>}
-
-          <Link to="/" className="block text-xs text-[#5C5549] hover:text-[#AE8220]">
+          <Link to="/" className="block text-center text-xs text-[#5C5549] hover:text-[#AE8220]">
             ← Return to Storefront
           </Link>
         </div>
@@ -452,7 +549,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#AE8220]/20">
         <div>
           <p className="text-xs uppercase tracking-[0.16em] text-[#AE8220] font-bold">
-            Store Administration · {firebaseUser.email}
+            Store Administration · {adminEmail}
           </p>
           <h1 className="text-3xl sm:text-4xl font-bold text-[#AE8220] mt-1">
             Catalog &amp; Affiliate Console
@@ -474,7 +571,7 @@ export function AdminPage({ onStorefrontUpdated }: AdminPageProps) {
 
           <button
             type="button"
-            onClick={() => logOut()}
+            onClick={handleSignOut}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white border border-[#AE8220]/25 text-xs font-bold text-[#2B2721] hover:border-[#AE8220] rounded-[8px]"
           >
             <LogOut className="w-3.5 h-3.5" />

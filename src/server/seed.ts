@@ -84,11 +84,7 @@ export async function ensureInitialData(): Promise<void> {
         heroImageUrl: '/src/assets/images/hero_cream_study_1797165717013.webp',
         heroCtaText: 'SHOP NOW!',
         heroCtaLink: '/catalog',
-        socialLinks: {
-          instagram: 'https://instagram.com',
-          pinterest: 'https://pinterest.com',
-          email: 'concierge@oqvella.example',
-        },
+        socialLinks: {},
         aliexpressTrackingId: process.env['ALIEXPRESS_TRACKING_ID'] ?? '',
         targetCurrency: 'USD',
         targetLanguage: 'EN',

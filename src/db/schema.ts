@@ -1,6 +1,7 @@
 import { relations } from 'drizzle-orm';
 import {
   boolean,
+  index,
   integer,
   jsonb,
   numeric,
@@ -31,6 +32,7 @@ export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   uid: text('uid').notNull().unique(),
   email: text('email').notNull(),
+  passwordHash: text('password_hash'),
   role: text('role').notNull().default('viewer'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
@@ -143,3 +145,13 @@ export const clicksRelations = relations(clicks, ({ one }) => ({
     references: [products.id],
   }),
 }));
+
+export const rateEvents = pgTable(
+  'rate_events',
+  {
+    id: serial('id').primaryKey(),
+    bucket: text('bucket').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('rate_events_bucket_idx').on(t.bucket, t.createdAt)],
+);

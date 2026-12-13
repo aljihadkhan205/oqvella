@@ -4,10 +4,23 @@ import { productImages, products, settings } from '../db/schema.ts';
 import { ensureInitialData } from './seed.ts';
 
 export function getPublicBaseUrl(): string {
-  const envUrl = process.env['APP_URL']?.trim();
-  if (envUrl && /^https?:\/\//i.test(envUrl) && !envUrl.includes('MY_APP_URL')) {
-    return envUrl.replace(/\/$/, '');
+  const candidates = [
+    process.env['APP_URL']?.trim(),
+    process.env['URL']?.trim(),
+    process.env['VERCEL_PROJECT_PRODUCTION_URL']?.trim()
+      ? `https://${process.env['VERCEL_PROJECT_PRODUCTION_URL']!.trim().replace(/^https?:\/\//i, '')}`
+      : '',
+    process.env['VERCEL_URL']?.trim()
+      ? `https://${process.env['VERCEL_URL']!.trim().replace(/^https?:\/\//i, '')}`
+      : '',
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate && /^https?:\/\//i.test(candidate) && !candidate.includes('MY_APP_URL')) {
+      return candidate.replace(/\/$/, '');
+    }
   }
+
   const port = Number(process.env['PORT'] || 3000);
   return `http://127.0.0.1:${port}`;
 }
